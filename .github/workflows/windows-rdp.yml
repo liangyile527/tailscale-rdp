@@ -29,7 +29,7 @@ jobs:
       - name: Enable RDP and set password
         shell: cmd
         run: |
-          net user runneradmin ${{ secrets.RDP_PASSWORD }}
+          net user runneradmin ${{ secrets.PASSWORD }}
           reg add "HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections /t REG_DWORD /d 0 /f
           netsh advfirewall set allprofiles state off
           net localgroup administrators runneradmin /add
