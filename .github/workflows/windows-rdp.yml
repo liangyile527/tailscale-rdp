@@ -1,0 +1,42 @@
+name: Windows-RDP
+on:
+  workflow_dispatch:
+
+jobs:
+  windows-rdp:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Tailscale
+        run: |
+          $ErrorActionPreference = "Stop"
+          $url = "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi"
+          Invoke-WebRequest -Uri $url -OutFile "$env:TEMP\tailscale.msi" -UseBasicParsing
+          Start-Process msiexec.exe -ArgumentList "/i $env:TEMP\tailscale.msi /qn /norestart" -Wait
+          echo "C:\Program Files\Tailscale" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Join Tailnet
+        shell: cmd
+        run: tailscale up --auth-key=${{ secrets.TAILSCALE_AUTHKEY }} --hostname=rdp-windows --accept-routes
+
+      - name: Show Tailscale IP
+        shell: cmd
+        run: tailscale ip -4
+
+      - name: Enable RDP and set password
+        shell: cmd
+        run: |
+          net user runneradmin ${{ secrets.RDP_PASSWORD }}
+          reg add "HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections /t REG_DWORD /d 0 /f
+          netsh advfirewall set allprofiles state off
+          net localgroup administrators runneradmin /add
+
+      - name: Keep alive
+        shell: pwsh
+        run: |
+          $deadline = (Get-Date).AddMinutes(320)
+          Write-Host "RDP ready. runneradmin / your RDP_PASSWORD secret. Keep-alive until $deadline"
+          while ((Get-Date) -lt $deadline) { Start-Sleep -Seconds 60 }
