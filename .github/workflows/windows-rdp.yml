@@ -38,5 +38,5 @@ jobs:
         shell: pwsh
         run: |
           $deadline = (Get-Date).AddMinutes(320)
-          Write-Host "RDP ready. runneradmin / your RDP_PASSWORD secret. Keep-alive until $deadline"
+          Write-Host "RDP ready. user=runneradmin password=see PASSWORD secret. Keep-alive until $deadline"
           while ((Get-Date) -lt $deadline) { Start-Sleep -Seconds 60 }
