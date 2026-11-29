@@ -43,3 +43,20 @@ gh workflow run "Windows-RDP" --repo liangyile527/tailscale-rdp
 | `System error 1378`，exit 2 | runner 的 `runneradmin` 本来就在管理员组，重复 `net localgroup /add` 会失败 | 先 `findstr` 查再补，做成幂等 |
 | 等 run 结束才抓日志 → 永远等不到 | 保活 320 分钟，run 不会「完成」 | 改成本机 `tailscale status` 盯节点上线 |
 | 登录页自动化被 CDP 拒绝 | 密码管理器扩展插了 chrome-extension 子框架 | 由人手动登录一次 Tailscale 后台，之后建 key 可自动化 |
+
+## Komari 监控接入
+
+runner 启动后会下载 komari-agent 并以后台进程上报到 https://monitor.momolele.com。
+配置全走环境变量（1.1.33+ 支持）：`AGENT_ENDPOINT` / `AGENT_TOKEN`（= Secret `KOMARI_TOKEN`）/ `AGENT_DISABLE_AUTO_UPDATE=true`；保活循环里每 60 秒检查一次进程，掉了自动拉起。
+
+面板里的节点名是 `rdp-windows`（uuid `8c79a204-55e8-43f6-87e5-0ec09d3d6233`）。
+
+**查它是否真在上报**，不要看 `/api/nodes` 的 `updated_at`（该字段不随心跳刷新），要看实时记录：
+
+```powershell
+$body = @{ jsonrpc="2.0"; method="common:getNodeRecentStatus"; params=@{uuid="8c79a204-55e8-43f6-87e5-0ec09d3d6233"}; id=1 } | ConvertTo-Json -Compress
+(Invoke-RestMethod -Uri https://monitor.momolele.com/api/rpc2 -Method Post -ContentType application/json -Body $body).result.records[-1]
+```
+
+`time` 等于当前 UTC 时刻就说明在实时上报；runner 销毁后记录会停在最后一跳。
+
