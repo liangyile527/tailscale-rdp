@@ -26,6 +26,16 @@ jobs:
         shell: cmd
         run: tailscale ip -4
 
+      - name: Download Komari agent
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dir = "C:\komari"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $url = "https://github.com/komari-monitor/komari-agent/releases/download/1.6.20/komari-agent-windows-amd64.exe"
+          Invoke-WebRequest -Uri $url -OutFile "$dir\komari-agent.exe" -UseBasicParsing
+          Get-Item "$dir\komari-agent.exe" | Select-Object Name, Length | Format-Table -AutoSize
+
       - name: Enable RDP and set password
         shell: cmd
         run: |
@@ -36,7 +46,26 @@ jobs:
 
       - name: Keep alive
         shell: pwsh
+        env:
+          AGENT_ENDPOINT: "https://monitor.momolele.com"
+          AGENT_TOKEN: ${{ secrets.KOMARI_TOKEN }}
+          AGENT_DISABLE_AUTO_UPDATE: "true"
         run: |
+          $agent = "C:\komari\komari-agent.exe"
+          if (Test-Path $agent) {
+            Start-Process -FilePath $agent -WindowStyle Hidden | Out-Null
+            Write-Host "Komari agent launched (endpoint from AGENT_ENDPOINT)"
+          } else {
+            Write-Host "WARN: komari-agent binary missing, monitoring skipped"
+          }
           $deadline = (Get-Date).AddMinutes(320)
           Write-Host "RDP ready. user=runneradmin password=see PASSWORD secret. Keep-alive until $deadline"
-          while ((Get-Date) -lt $deadline) { Start-Sleep -Seconds 60 }
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 60
+            if (Test-Path $agent) {
+              if (-not (Get-Process komari-agent -ErrorAction SilentlyContinue)) {
+                Write-Host "Komari agent not running, restarting"
+                Start-Process -FilePath $agent -WindowStyle Hidden | Out-Null
+              }
+            }
+          }
